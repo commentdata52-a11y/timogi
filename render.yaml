@@ -1,0 +1,37 @@
+services:
+  - type: web
+    name: timoji
+    runtime: docker
+    plan: free
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /healthz
+    envVars:
+      - key: PORT
+        value: "8080"
+      - key: SECRET_KEY
+        generateValue: true
+      - key: DEBUG
+        value: "0"
+      - key: DEMO_MODE
+        value: "0"
+      - key: DB_HOST
+        fromDatabase:
+          name: timoji-db
+          property: host
+      - key: POSTGRES_DB
+        fromDatabase:
+          name: timoji-db
+          property: database
+      - key: POSTGRES_USER
+        fromDatabase:
+          name: timoji-db
+          property: user
+      - key: POSTGRES_PASSWORD
+        fromDatabase:
+          name: timoji-db
+          property: password
+
+databases:
+  - name: timoji-db
+    plan: free
+    ipAllowList: []
