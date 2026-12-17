@@ -1,0 +1,23 @@
+import uuid
+from django.db import models
+from django.conf import settings
+U=settings.AUTH_USER_MODEL
+class Channel(models.Model):
+ owner=models.ForeignKey(U,on_delete=models.CASCADE); handle=models.SlugField(max_length=64,unique=True); title=models.CharField(max_length=120); approved=models.BooleanField(default=False); auto=models.BooleanField(default=False); max_reactions=models.PositiveSmallIntegerField(default=3); negative=models.BooleanField(default=True); anonymous=models.BooleanField(default=True); defaults=models.JSONField(default=list); created=models.DateTimeField(auto_now_add=True)
+ def __str__(self): return self.title
+class Pack(models.Model):
+ owner=models.ForeignKey(U,on_delete=models.CASCADE); name=models.CharField(max_length=100); category=models.CharField(max_length=30); public=models.BooleanField(default=False); approved=models.BooleanField(default=False); created=models.DateTimeField(auto_now_add=True)
+ def __str__(self): return self.name
+class Emoji(models.Model):
+ pack=models.ForeignKey(Pack,on_delete=models.CASCADE,related_name='emojis'); name=models.CharField(max_length=80); file=models.FileField(upload_to='emoji/%Y/%m/'); created=models.DateTimeField(auto_now_add=True)
+class Post(models.Model):
+ id=models.UUIDField(primary_key=True,default=uuid.uuid4,editable=False); channel=models.ForeignKey(Channel,on_delete=models.CASCADE); message_id=models.PositiveBigIntegerField(); text=models.CharField(max_length=2000,blank=True); allowed=models.JSONField(default=list); active=models.BooleanField(default=True); created=models.DateTimeField(auto_now_add=True); starts=models.DateTimeField(null=True,blank=True); ends=models.DateTimeField(null=True,blank=True)
+ class Meta: constraints=[models.UniqueConstraint(fields=['channel','message_id'],name='unique_channel_message')]
+class Reaction(models.Model):
+ post=models.ForeignKey(Post,on_delete=models.CASCADE,related_name='reactions'); user=models.ForeignKey(U,on_delete=models.CASCADE); emoji=models.CharField(max_length=64); created=models.DateTimeField(auto_now_add=True)
+ class Meta: constraints=[models.UniqueConstraint(fields=['post','user','emoji'],name='unique_reaction')]
+class Favorite(models.Model):
+ user=models.ForeignKey(U,on_delete=models.CASCADE); pack=models.ForeignKey(Pack,on_delete=models.CASCADE)
+ class Meta: constraints=[models.UniqueConstraint(fields=['user','pack'],name='unique_favorite')]
+class Report(models.Model):
+ user=models.ForeignKey(U,on_delete=models.CASCADE); pack=models.ForeignKey(Pack,on_delete=models.CASCADE); reason=models.CharField(max_length=500); resolved=models.BooleanField(default=False); created=models.DateTimeField(auto_now_add=True)

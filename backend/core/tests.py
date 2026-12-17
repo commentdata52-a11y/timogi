@@ -1,0 +1,39 @@
+import os,time,json,hmac,hashlib
+from urllib.parse import urlencode
+from unittest.mock import patch
+from django.test import TestCase
+from django.contrib.auth import get_user_model
+from rest_framework.test import APIClient
+from .models import Channel,Post,Reaction
+from .auth import validate_init
+class SignatureTests(TestCase):
+ def test_signature_and_tamper(self):
+  d={'auth_date':str(int(time.time())),'user':json.dumps({'id':123})}; key=hmac.new(b'WebAppData',b'test-token',hashlib.sha256).digest(); d['hash']=hmac.new(key,'\n'.join(f'{k}={v}' for k,v in sorted(d.items())).encode(),hashlib.sha256).hexdigest(); raw=urlencode(d)
+  self.assertEqual(validate_init(raw,'test-token')[0]['id'],123)
+  with self.assertRaises(ValueError):validate_init(raw,'wrong')
+  with self.assertRaises(ValueError):validate_init(raw,'test-token',now=time.time()+700)
+class ReactionTests(TestCase):
+ def setUp(self):
+  U=get_user_model(); self.owner=U.objects.create_user('owner');self.user=U.objects.create_user('viewer'); self.c=Channel.objects.create(owner=self.owner,handle='sample',title='sample',approved=True,max_reactions=1);self.p=Post.objects.create(channel=self.c,message_id=1,allowed=['👍','❤️']);self.api=APIClient(secure=True);self.api.force_authenticate(self.user);self.url=f'/api/posts/{self.p.pk}/react/'
+ def test_idempotence_limit_remove(self):
+  for _ in range(2):self.assertEqual(self.api.post(self.url,{'emoji':'👍','selected':True},format='json').status_code,200)
+  self.assertEqual(Reaction.objects.count(),1);self.assertEqual(self.api.post(self.url,{'emoji':'❤️','selected':True},format='json').status_code,400);self.assertEqual(self.api.post(self.url,{'emoji':'👍','selected':False},format='json').status_code,200);self.assertEqual(Reaction.objects.count(),0)
+ def test_non_owner(self):self.assertEqual(self.api.patch(f'/api/channels/{self.c.pk}/',{'auto':True},format='json').status_code,404)
+ def test_closed(self):
+  self.p.active=False;self.p.save();self.assertEqual(self.api.post(self.url,{'emoji':'👍','selected':True},format='json').status_code,400)
+
+ def test_two_users_same_heart(self):
+  other=get_user_model().objects.create_user('second_viewer')
+  def count(response):
+   self.assertEqual(response.status_code,200)
+   hearts=[e for e in response.data['reactions'] if e['id']=='❤️']
+   self.assertEqual(len(hearts),1)
+   return hearts[0]['count']
+  self.assertEqual(count(self.api.post(self.url,{'emoji':'❤️','selected':True},format='json')),1)
+  self.api.force_authenticate(other)
+  self.assertEqual(count(self.api.post(self.url,{'emoji':'❤️','selected':True},format='json')),2)
+  self.assertEqual(count(self.api.post(self.url,{'emoji':'❤️','selected':True},format='json')),2)
+  self.api.force_authenticate(self.user)
+  self.assertEqual(count(self.api.post(self.url,{'emoji':'❤️','selected':False},format='json')),1)
+  self.api.force_authenticate(other)
+  self.assertEqual(count(self.api.post(self.url,{'emoji':'❤️','selected':False},format='json')),0)

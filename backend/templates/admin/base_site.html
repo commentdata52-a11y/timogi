@@ -1,0 +1,8 @@
+{% extends "admin/base_site.html" %}
+{% block extrastyle %}{{ block.super }}
+<style>
+@font-face {font-family: IRANSans; src: url('/fonts/iransans.ttf') format('truetype'); font-style: normal; font-weight: 400; font-display: swap;}
+:root {--font-family-primary: IRANSans,"IRANSansX","Iran Sans",Tahoma,Arial,sans-serif;}
+body, input, select, textarea, button {font-family: IRANSans,"IRANSansX","Iran Sans",Tahoma,Arial,sans-serif;}
+</style>
+{% endblock %}

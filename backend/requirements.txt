@@ -1,0 +1,10 @@
+Django>=5.2,<5.3
+djangorestframework>=3.16,<3.17
+psycopg[binary]>=3.2,<4
+channels[daphne]>=4.2,<5
+channels-redis>=4.2,<5
+redis>=5,<7
+celery>=5.5,<6
+Pillow>=11,<13
+openpyxl>=3.1,<4
+django-storages[s3]>=1.14,<2
