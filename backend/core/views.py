@@ -47,8 +47,14 @@ def cdata(c):return {k:getattr(c,k) for k in ['id','handle','title','approved','
 @api_view(['POST'])
 @permission_classes([AllowAny])
 def login(request):
+ token=os.getenv('EITAA_TOKEN','').strip()
+ if not token:
+  return Response({'detail':'ورود رسمی ایتا هنوز در سرور تنظیم نشده است. با پشتیبانی تیموجی تماس بگیرید.','code':'eitaa_not_configured'},status=503)
+ raw=request.data.get('initData','')
+ if not isinstance(raw,str) or not raw.strip():
+  return Response({'detail':'اطلاعات ورود ایتا دریافت نشد. برنامک را از داخل ایتا دوباره باز کنید.','code':'missing_init_data'},status=400)
  try:
-  u,start=validate_init(request.data.get('initData',''),os.getenv('EITAA_TOKEN','')); username='eitaa_'+str(u['id']); name=str(u.get('first_name',''))[:150]
+  u,start=validate_init(raw,token); username='eitaa_'+str(u['id']); name=str(u.get('first_name',''))[:150]
  except (ValueError,KeyError,TypeError):raise PermissionDenied('احراز هویت ایتا نامعتبر است')
  user,_=get_user_model().objects.get_or_create(username=username,defaults={'first_name':name});
  if not user.is_active:raise PermissionDenied()
@@ -85,7 +91,9 @@ def posts(request):
  if request.method=='GET':return Response([pdata(p,request.user) for p in Post.objects.filter(channel__owner=request.user).select_related('channel').order_by('-created')[:100]])
  d=request.data; url=urlsplit(str(d.get('url',''))); m=re.fullmatch(r'/([a-zA-Z0-9_]{3,64})/([1-9][0-9]{0,17})/?',url.path)
  if url.scheme!='https' or url.netloc!='eitaa.com' or not m:bad('لینک عمومی پست مانند https://eitaa.com/channel/123 وارد کنید')
- c=find(Channel.objects.filter(owner=request.user,approved=True),handle=m[1].lower())
+ c=Channel.objects.filter(owner=request.user,handle=m[1].lower()).first()
+ if not c:bad('ابتدا این کانال را در بخش کانال‌های من ثبت کنید.')
+ if not c.approved:bad('مالکیت کانال هنوز تأیید نشده است. پس از تأیید مدیر سامانه دوباره تلاش کنید.')
  if d.get('automatic') is True and not c.auto:bad('واکنش خودکار در این کانال خاموش است')
  allowed=valid_emoji(request.user,d.get('allowed',c.defaults or BASE[:6])); allowed=[v for v in allowed if c.negative or v not in NEG]
  if not allowed:bad('حداقل یک واکنش مجاز لازم است')

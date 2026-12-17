@@ -37,3 +37,15 @@ class ReactionTests(TestCase):
   self.assertEqual(count(self.api.post(self.url,{'emoji':'❤️','selected':False},format='json')),1)
   self.api.force_authenticate(other)
   self.assertEqual(count(self.api.post(self.url,{'emoji':'❤️','selected':False},format='json')),0)
+
+class LoginConfigurationTests(TestCase):
+ def test_missing_token_is_explicit(self):
+  with patch.dict(os.environ,{'EITAA_TOKEN':''}):
+   r=APIClient(secure=True).post('/api/login/',{'initData':'x'},format='json')
+   self.assertEqual(r.status_code,503)
+   self.assertEqual(r.data['code'],'eitaa_not_configured')
+ def test_missing_data_is_explicit(self):
+  with patch.dict(os.environ,{'EITAA_TOKEN':'test-token'}):
+   r=APIClient(secure=True).post('/api/login/',{},format='json')
+   self.assertEqual(r.status_code,400)
+   self.assertEqual(r.data['code'],'missing_init_data')

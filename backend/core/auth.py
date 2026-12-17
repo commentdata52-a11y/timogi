@@ -22,6 +22,7 @@ def validate_init(raw,token,now=None):
 
 def issue(user): return signing.dumps({'uid':user.pk},salt='timoji.auth')
 class Bearer(BaseAuthentication):
+ def authenticate_header(self,request): return 'Bearer'
  def authenticate(self,request):
   header=request.headers.get('Authorization','')
   if not header: return None
