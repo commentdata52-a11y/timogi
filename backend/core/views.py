@@ -24,7 +24,7 @@ def find(q,**kw):
  try:return q.get(**kw)
  except (q.model.DoesNotExist,ValueError):raise NotFound()
 def owned_channel(u,pk):return find(Channel.objects.filter(owner=u),pk=pk)
-def public_post(pk):return find(Post.objects.filter(channel__approved=True),pk=pk)
+def public_post(pk):return find(Post.objects.all(),pk=pk)
 def emoji_info(e):return {'id':'custom:'+str(e.pk),'name':e.name,'url':e.file.url}
 def valid_emoji(u,values):
  if not isinstance(values,list) or not 1<=len(values)<=32 or any(not isinstance(v,str) for v in values):bad('یک تا ۳۲ واکنش انتخاب کنید')
@@ -42,7 +42,7 @@ def pdata(p,u):
  custom={x['id']:x for x in map(emoji_info,Emoji.objects.filter(pk__in=ids))}
  counts={r['emoji']:r['n'] for r in p.reactions.values('emoji').annotate(n=Count('id'))}
  mine=set(p.reactions.filter(user=u).values_list('emoji',flat=True)) if u.is_authenticated else set()
- return {'id':str(p.pk),'channel':p.channel.title,'handle':p.channel.handle,'message_id':p.message_id,'text':p.text,'active':p.active and (not p.starts or p.starts<=timezone.now()) and (not p.ends or p.ends>timezone.now()),'max':p.channel.max_reactions,'anonymous':p.channel.anonymous,'link':link(p),'original':f'https://eitaa.com/{p.channel.handle}/{p.message_id}','reactions':[{'id':v,'count':counts.get(v,0),'selected':v in mine,**custom.get(v,{})} for v in allowed if not v.startswith('custom:') or v in custom]}
+ return {'id':str(p.pk),'channel':'@'+p.channel.handle,'handle':p.channel.handle,'message_id':p.message_id,'text':p.text,'active':p.active and (not p.starts or p.starts<=timezone.now()) and (not p.ends or p.ends>timezone.now()),'max':p.channel.max_reactions,'anonymous':p.channel.anonymous,'link':link(p),'original':f'https://eitaa.com/{p.channel.handle}/{p.message_id}','reactions':[{'id':v,'count':counts.get(v,0),'selected':v in mine,**custom.get(v,{})} for v in allowed if not v.startswith('custom:') or v in custom]}
 def cdata(c):return {k:getattr(c,k) for k in ['id','handle','title','approved','auto','negative','anonymous','max_reactions','defaults']}
 @api_view(['POST'])
 @permission_classes([AllowAny])
@@ -71,8 +71,8 @@ def channels(request):
  if request.method=='POST':
   handle=str(request.data.get('handle','')).strip().lstrip('@').lower(); title=str(request.data.get('title','')).strip()
   if not re.fullmatch(r'[a-zA-Z0-9_]{3,64}',handle) or not 1<=len(title)<=120:bad('نام و شناسه معتبر وارد کنید')
-  if Channel.objects.filter(handle=handle).exists():bad('کانال قبلاً ثبت شده است')
-  c=Channel.objects.create(owner=request.user,handle=handle,title=title,defaults=BASE[:6],approved=os.getenv('DEMO_MODE')=='1');return Response(cdata(c),201)
+  c,created=Channel.objects.get_or_create(owner=request.user,handle=handle,defaults={'title':title,'defaults':BASE[:6]})
+  return Response(cdata(c),201 if created else 200)
  return Response([cdata(c) for c in Channel.objects.filter(owner=request.user)])
 @api_view(['PATCH'])
 def channel(request,pk):
@@ -91,9 +91,8 @@ def posts(request):
  if request.method=='GET':return Response([pdata(p,request.user) for p in Post.objects.filter(channel__owner=request.user).select_related('channel').order_by('-created')[:100]])
  d=request.data; url=urlsplit(str(d.get('url',''))); m=re.fullmatch(r'/([a-zA-Z0-9_]{3,64})/([1-9][0-9]{0,17})/?',url.path)
  if url.scheme!='https' or url.netloc!='eitaa.com' or not m:bad('لینک عمومی پست مانند https://eitaa.com/channel/123 وارد کنید')
- c=Channel.objects.filter(owner=request.user,handle=m[1].lower()).first()
- if not c:bad('ابتدا این کانال را در بخش کانال‌های من ثبت کنید.')
- if not c.approved:bad('مالکیت کانال هنوز تأیید نشده است. پس از تأیید مدیر سامانه دوباره تلاش کنید.')
+ # A public source link is not proof of channel ownership. Each user has a separate workspace.
+ c,_=Channel.objects.get_or_create(owner=request.user,handle=m[1].lower(),defaults={'title':'@'+m[1].lower(),'defaults':BASE[:6]})
  if d.get('automatic') is True and not c.auto:bad('واکنش خودکار در این کانال خاموش است')
  allowed=valid_emoji(request.user,d.get('allowed',c.defaults or BASE[:6])); allowed=[v for v in allowed if c.negative or v not in NEG]
  if not allowed:bad('حداقل یک واکنش مجاز لازم است')
@@ -121,7 +120,7 @@ def react(request,pk):
  v=request.data.get('emoji'); selected=request.data.get('selected')
  if type(selected) is not bool or not isinstance(v,str):bad('ورودی نامعتبر')
  with transaction.atomic():
-  p=find(Post.objects.select_for_update().filter(channel__approved=True),pk=pk); now=timezone.now()
+  p=find(Post.objects.select_for_update(),pk=pk); now=timezone.now()
   if not p.active or (p.starts and p.starts>now) or (p.ends and p.ends<=now):bad('ثبت واکنش بسته است')
   q=Reaction.objects.filter(post=p,user=request.user); current=q.filter(emoji=v)
   if not selected:current.delete()

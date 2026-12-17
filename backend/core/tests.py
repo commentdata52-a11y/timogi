@@ -49,3 +49,15 @@ class LoginConfigurationTests(TestCase):
    r=APIClient(secure=True).post('/api/login/',{},format='json')
    self.assertEqual(r.status_code,400)
    self.assertEqual(r.data['code'],'missing_init_data')
+
+class IndependentLinkTests(TestCase):
+ def test_no_approval_and_independent_workspaces(self):
+  U=get_user_model(); a=U.objects.create_user('alpha'); b=U.objects.create_user('beta'); api=APIClient(secure=True)
+  payload={'url':'https://eitaa.com/example_channel/5','allowed':['👍','❤️']}
+  api.force_authenticate(a); first=api.post('/api/posts/',payload,format='json'); self.assertEqual(first.status_code,201)
+  self.assertFalse(Channel.objects.get(owner=a,handle='example_channel').approved)
+  api.force_authenticate(b); second=api.post('/api/posts/',payload,format='json'); self.assertEqual(second.status_code,201); self.assertNotEqual(first.data['id'],second.data['id'])
+  self.assertEqual(api.patch('/api/posts/'+first.data['id']+'/',{'active':False},format='json').status_code,403)
+  self.assertEqual(api.post('/api/posts/'+first.data['id']+'/react/',{'emoji':'👍','selected':True},format='json').status_code,200)
+  self.assertEqual(len(api.get('/api/posts/').data),1)
+  api.force_authenticate(user=None); self.assertEqual(api.get('/api/posts/'+first.data['id']+'/').status_code,200)

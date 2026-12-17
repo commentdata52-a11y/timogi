@@ -3,7 +3,8 @@ from django.db import models
 from django.conf import settings
 U=settings.AUTH_USER_MODEL
 class Channel(models.Model):
- owner=models.ForeignKey(U,on_delete=models.CASCADE); handle=models.SlugField(max_length=64,unique=True); title=models.CharField(max_length=120); approved=models.BooleanField(default=False); auto=models.BooleanField(default=False); max_reactions=models.PositiveSmallIntegerField(default=3); negative=models.BooleanField(default=True); anonymous=models.BooleanField(default=True); defaults=models.JSONField(default=list); created=models.DateTimeField(auto_now_add=True)
+ owner=models.ForeignKey(U,on_delete=models.CASCADE); handle=models.SlugField(max_length=64); title=models.CharField(max_length=120); approved=models.BooleanField(default=False); auto=models.BooleanField(default=False); max_reactions=models.PositiveSmallIntegerField(default=3); negative=models.BooleanField(default=True); anonymous=models.BooleanField(default=True); defaults=models.JSONField(default=list); created=models.DateTimeField(auto_now_add=True)
+ class Meta: constraints=[models.UniqueConstraint(fields=['owner','handle'],name='unique_owner_channel_handle')]
  def __str__(self): return self.title
 class Pack(models.Model):
  owner=models.ForeignKey(U,on_delete=models.CASCADE); name=models.CharField(max_length=100); category=models.CharField(max_length=30); public=models.BooleanField(default=False); approved=models.BooleanField(default=False); created=models.DateTimeField(auto_now_add=True)
