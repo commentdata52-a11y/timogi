@@ -1,17 +1,19 @@
 import os,time,json,hmac,hashlib
 from urllib.parse import urlencode
 from unittest.mock import patch
-from django.test import TestCase
+from django.test import TestCase, override_settings
 from django.contrib.auth import get_user_model
 from rest_framework.test import APIClient
 from .models import Channel,Post,Reaction
 from .auth import validate_init
+@override_settings(SECURE_SSL_REDIRECT=False)
 class SignatureTests(TestCase):
  def test_signature_and_tamper(self):
   d={'auth_date':str(int(time.time())),'user':json.dumps({'id':123})}; key=hmac.new(b'WebAppData',b'test-token',hashlib.sha256).digest(); d['hash']=hmac.new(key,'\n'.join(f'{k}={v}' for k,v in sorted(d.items())).encode(),hashlib.sha256).hexdigest(); raw=urlencode(d)
   self.assertEqual(validate_init(raw,'test-token')[0]['id'],123)
   with self.assertRaises(ValueError):validate_init(raw,'wrong')
   with self.assertRaises(ValueError):validate_init(raw,'test-token',now=time.time()+700)
+@override_settings(SECURE_SSL_REDIRECT=False)
 class ReactionTests(TestCase):
  def setUp(self):
   U=get_user_model(); self.owner=U.objects.create_user('owner');self.user=U.objects.create_user('viewer'); self.c=Channel.objects.create(owner=self.owner,handle='sample',title='sample',approved=True,max_reactions=1);self.p=Post.objects.create(channel=self.c,message_id=1,allowed=['👍','❤️']);self.api=APIClient(secure=True);self.api.force_authenticate(self.user);self.url=f'/api/posts/{self.p.pk}/react/'
@@ -38,6 +40,7 @@ class ReactionTests(TestCase):
   self.api.force_authenticate(other)
   self.assertEqual(count(self.api.post(self.url,{'emoji':'❤️','selected':False},format='json')),0)
 
+@override_settings(SECURE_SSL_REDIRECT=False)
 class LoginConfigurationTests(TestCase):
  def test_missing_token_is_explicit(self):
   with patch.dict(os.environ,{'EITAA_TOKEN':''}):
@@ -50,6 +53,7 @@ class LoginConfigurationTests(TestCase):
    self.assertEqual(r.status_code,400)
    self.assertEqual(r.data['code'],'missing_init_data')
 
+@override_settings(SECURE_SSL_REDIRECT=False)
 class IndependentLinkTests(TestCase):
  def test_no_approval_and_independent_workspaces(self):
   U=get_user_model(); a=U.objects.create_user('alpha'); b=U.objects.create_user('beta'); api=APIClient(secure=True)
@@ -62,6 +66,7 @@ class IndependentLinkTests(TestCase):
   self.assertEqual(len(api.get('/api/posts/').data),1)
   api.force_authenticate(user=None); self.assertEqual(api.get('/api/posts/'+first.data['id']+'/').status_code,200)
 
+@override_settings(SECURE_SSL_REDIRECT=False)
 class WelcomeTests(TestCase):
  def setUp(self):
   self.user=get_user_model().objects.create_user('eitaa_123')
