@@ -61,3 +61,29 @@ class IndependentLinkTests(TestCase):
   self.assertEqual(api.post('/api/posts/'+first.data['id']+'/react/',{'emoji':'👍','selected':True},format='json').status_code,200)
   self.assertEqual(len(api.get('/api/posts/').data),1)
   api.force_authenticate(user=None); self.assertEqual(api.get('/api/posts/'+first.data['id']+'/').status_code,200)
+
+class WelcomeTests(TestCase):
+ def setUp(self):
+  self.user=get_user_model().objects.create_user('eitaa_123')
+ def test_no_permission_no_send(self):
+  from .welcome import send_welcome
+  with patch('core.welcome.urlopen') as send:
+   self.assertEqual(send_welcome(self.user,{'id':123},'test-token'),'not_allowed')
+   send.assert_not_called()
+ def test_once_with_signed_permission(self):
+  from .welcome import send_welcome
+  from .models import WelcomeDelivery
+  with patch('core.welcome.urlopen') as send:
+   send.return_value.__enter__.return_value.read.return_value=b'{"ok":true,"result":"success"}'
+   for _ in range(2):self.assertEqual(send_welcome(self.user,{'id':123,'allows_write_to_pm':True},'test-token'),'sent')
+   self.assertEqual(send.call_count,1)
+   self.assertIsNotNone(WelcomeDelivery.objects.get(user=self.user).sent_at)
+   self.assertEqual(send.call_args.args[0].full_url,'https://eitaayar.ir/api/app/sendMessage')
+ def test_unconfirmed_delivery_does_not_duplicate(self):
+  from .welcome import send_welcome
+  with patch('core.welcome.urlopen',side_effect=TimeoutError) as send:
+   for _ in range(2):self.assertEqual(send_welcome(self.user,{'id':123,'allows_write_to_pm':True},'test-token'),'unknown')
+   self.assertEqual(send.call_count,1)
+ def test_demo_removed(self):
+  with patch.dict(os.environ,{'DEMO_MODE':'1'}):
+   self.assertEqual(APIClient(secure=True).post('/api/demo/',{},format='json').status_code,404)

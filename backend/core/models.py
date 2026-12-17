@@ -22,3 +22,9 @@ class Favorite(models.Model):
  class Meta: constraints=[models.UniqueConstraint(fields=['user','pack'],name='unique_favorite')]
 class Report(models.Model):
  user=models.ForeignKey(U,on_delete=models.CASCADE); pack=models.ForeignKey(Pack,on_delete=models.CASCADE); reason=models.CharField(max_length=500); resolved=models.BooleanField(default=False); created=models.DateTimeField(auto_now_add=True)
+
+class WelcomeDelivery(models.Model):
+ user=models.OneToOneField(U,on_delete=models.CASCADE)
+ status=models.CharField(max_length=16,default='pending')
+ attempted=models.DateTimeField(auto_now_add=True)
+ sent_at=models.DateTimeField(null=True,blank=True)

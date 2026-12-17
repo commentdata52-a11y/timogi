@@ -11,6 +11,7 @@ WORKDIR /app
 COPY backend/requirements.txt ./
 RUN pip install --no-cache-dir -r requirements.txt
 COPY backend/ ./
+RUN SECRET_KEY=build-test-only-not-production DEBUG=0 ALLOWED_HOSTS=testserver python manage.py test core test_links --noinput
 COPY --from=frontend /build/dist/ /var/www/timoji/
 COPY deploy/nginx.conf /etc/nginx/sites-enabled/default
 COPY deploy/start.sh /usr/local/bin/timoji-start

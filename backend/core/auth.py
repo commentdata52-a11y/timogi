@@ -17,7 +17,7 @@ def validate_init(raw,token,now=None):
  age=(time.time() if now is None else now)-int(d['auth_date'])
  if age< -30 or age>600: raise ValueError('expired init data')
  user=json.loads(d['user'])
- if type(user.get('id')) is not int or user['id']<=0: raise ValueError('invalid user')
+ if not isinstance(user,dict) or type(user.get('id')) is not int or user['id']<=0: raise ValueError('invalid user')
  return user,d.get('start_param','')
 
 def issue(user): return signing.dumps({'uid':user.pk},salt='timoji.auth')

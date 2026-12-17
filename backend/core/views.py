@@ -18,6 +18,7 @@ from rest_framework.exceptions import ValidationError,PermissionDenied,NotFound
 from .models import *
 from .auth import validate_init,issue
 from .links import reaction_link
+from .welcome import send_welcome
 BASE=['❤️','👍','😂','🔥','👎','😢','😡','👏','😍','😮','🙏','💯','🎉','🤔','💔','😁']; NEG={'👎','😢','😡','💔'}
 def bad(msg): raise ValidationError(msg)
 def find(q,**kw):
@@ -58,12 +59,9 @@ def login(request):
  except (ValueError,KeyError,TypeError):raise PermissionDenied('احراز هویت ایتا نامعتبر است')
  user,_=get_user_model().objects.get_or_create(username=username,defaults={'first_name':name});
  if not user.is_active:raise PermissionDenied()
+ try:send_welcome(user,u,token)
+ except Exception:logging.getLogger(__name__).warning('Welcome delivery could not be recorded')
  return Response({'token':issue(user),'name':user.first_name,'start':start})
-@api_view(['POST'])
-@permission_classes([AllowAny])
-def demo(request):
- if os.getenv('DEMO_MODE','0')!='1':raise PermissionDenied('ورود آزمایشی غیرفعال است')
- user=get_user_model().objects.create_user(username='demo_'+uuid.uuid4().hex,first_name='کاربر آزمایشی'); return Response({'token':issue(user),'name':user.first_name})
 @api_view(['GET'])
 def me(request):return Response({'name':request.user.first_name,'staff':request.user.is_staff})
 @api_view(['GET','POST'])
