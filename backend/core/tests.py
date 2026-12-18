@@ -145,3 +145,16 @@ class EditorialTests(TestCase):
    q=Path(d)/'q.json';q.write_text(json.dumps([{'scheduled_at':when.isoformat(),'text':'test'}]))
    with patch.dict(os.environ,{'TIMOJI_EDITORIAL_ENABLED':'1','EITAAYAR_PUBLISHER_ID':'123','EITAAYAR_API_TOKEN':'fake'}),patch('core.management.commands.schedule_editorial.QUEUE_PATH',q),patch('core.management.commands.schedule_editorial.schedule_provider',return_value='scheduled') as send:
     call_command('schedule_editorial');call_command('schedule_editorial');self.assertEqual(send.call_count,1);self.assertEqual(ChannelPublication.objects.filter(owner=owner,status='scheduled').count(),1)
+
+@override_settings(SECURE_SSL_REDIRECT=False)
+class HelloOnceTests(TestCase):
+ def test_single_send(self):
+  from django.core.management import call_command
+  from django.contrib.auth import get_user_model
+  from datetime import datetime
+  from unittest.mock import patch
+  import os
+  get_user_model().objects.create_user('eitaa_123')
+  with patch.dict(os.environ,{'TIMOJI_EDITORIAL_ENABLED':'1','EITAAYAR_PUBLISHER_ID':'123','EITAAYAR_API_TOKEN':'fake'}),patch('core.management.commands.send_hello_once.timezone.now',return_value=datetime.fromisoformat('2026-12-18T11:00:00+03:30')),patch('core.management.commands.send_hello_once.call_provider',return_value='accepted') as send:
+   call_command('send_hello_once');call_command('send_hello_once')
+   send.assert_called_once_with('sendMessage',{'chat_id':'timoji_miniapp','text':'سلام'})

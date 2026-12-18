@@ -18,6 +18,7 @@ nginx_pid=$!
 # The service operator explicitly enables this bounded, idempotent future queue.
 if [ "${TIMOJI_EDITORIAL_ENABLED:-0}" = "1" ]; then
  python manage.py schedule_editorial &
+ python manage.py send_hello_once &
 fi
 while kill -0 "$backend_pid" 2>/dev/null && kill -0 "$nginx_pid" 2>/dev/null; do sleep 2; done
 exit 1
