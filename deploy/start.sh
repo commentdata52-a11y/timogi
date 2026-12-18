@@ -15,5 +15,9 @@ backend_pid=$!
 trap 'kill "$backend_pid" 2>/dev/null || true; nginx -s quit 2>/dev/null || true' TERM INT EXIT
 nginx -g 'daemon off;' &
 nginx_pid=$!
+# The service operator explicitly enables this bounded, idempotent future queue.
+if [ "${TIMOJI_EDITORIAL_ENABLED:-0}" = "1" ]; then
+ python manage.py schedule_editorial &
+fi
 while kill -0 "$backend_pid" 2>/dev/null && kill -0 "$nginx_pid" 2>/dev/null; do sleep 2; done
 exit 1

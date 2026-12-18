@@ -113,3 +113,35 @@ class PublicationTests(TestCase):
   with patch.dict(os.environ,{'EITAAYAR_PUBLISHER_ID':'123','EITAAYAR_API_TOKEN':'fake'}),patch('core.publisher.call_provider',return_value='unknown') as call:
    for _ in range(2):self.assertEqual(self.api.post('/api/publisher/',{'id':self.pid,'text':'sample','confirm':'yes'},format='json').data['status'],'unknown')
    self.assertEqual(call.call_count,1)
+
+@override_settings(SECURE_SSL_REDIRECT=False)
+class EditorialTests(TestCase):
+ def test_no_operator_flag_no_send(self):
+  from django.core.management import call_command
+  with patch.dict(os.environ,{'TIMOJI_EDITORIAL_ENABLED':'0'}),patch('core.management.commands.schedule_editorial.schedule_provider') as send:
+   call_command('schedule_editorial');send.assert_not_called()
+ def test_provider_confirmation_requires_date(self):
+  from core.management.commands.schedule_editorial import schedule_provider
+  from django.utils import timezone
+  from datetime import timedelta
+  when=timezone.now()+timedelta(hours=1)
+  with patch.dict(os.environ,{'EITAAYAR_API_TOKEN':'fake'}),patch('core.management.commands.schedule_editorial.requests.Session') as sess:
+   response=sess.return_value.__enter__.return_value.post.return_value;response.status_code=200;response.json.return_value={'ok':True,'result':{'date':0}}
+   self.assertEqual(schedule_provider('text',when),'unknown')
+   response.json.return_value={'ok':True,'result':{'date':int(when.timestamp()),'chat':{'username':'timoji_miniapp'}}}
+   self.assertEqual(schedule_provider('text',when),'scheduled')
+   self.assertEqual(sess.return_value.__enter__.return_value.post.call_args.kwargs['data']['chat_id'],'timoji_miniapp')
+ def test_idempotent_queue(self):
+  from django.core.management import call_command
+  from django.utils import timezone
+  from datetime import timedelta
+  from zoneinfo import ZoneInfo
+  from core.models import ChannelPublication
+  from pathlib import Path
+  from tempfile import TemporaryDirectory
+  owner=get_user_model().objects.create_user('eitaa_123')
+  when=(timezone.now().astimezone(ZoneInfo('Asia/Tehran'))+timedelta(days=1)).replace(hour=9,minute=0,second=0,microsecond=0)
+  with TemporaryDirectory() as d:
+   q=Path(d)/'q.json';q.write_text(json.dumps([{'scheduled_at':when.isoformat(),'text':'test'}]))
+   with patch.dict(os.environ,{'TIMOJI_EDITORIAL_ENABLED':'1','EITAAYAR_PUBLISHER_ID':'123','EITAAYAR_API_TOKEN':'fake'}),patch('core.management.commands.schedule_editorial.QUEUE_PATH',q),patch('core.management.commands.schedule_editorial.schedule_provider',return_value='scheduled') as send:
+    call_command('schedule_editorial');call_command('schedule_editorial');self.assertEqual(send.call_count,1);self.assertEqual(ChannelPublication.objects.filter(owner=owner,status='scheduled').count(),1)
