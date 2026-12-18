@@ -2,6 +2,7 @@
 const KEY='timoji.personalFont.v1';
 let active:FontFace|undefined;
 let generation=0;
+function fontSet(){return document.fonts as FontFaceSet & {add(face:FontFace):FontFaceSet;delete(face:FontFace):boolean}}
 function validate(bytes:ArrayBuffer){
  if(bytes.byteLength<12||bytes.byteLength>1500000)throw new Error('فایل فونت باید کمتر از ۱٫۵ مگابایت باشد.');
  const b=new Uint8Array(bytes);
@@ -14,8 +15,8 @@ async function activate(bytes:ArrayBuffer){
  const font=new FontFace('TimojiPersonal',bytes,{weight:'100 900',style:'normal'});
  await font.load();
  if(current!==generation)return false;
- if(active)document.fonts.delete(active);
- document.fonts.add(font);active=font;return true;
+ if(active)fontSet().delete(active);
+ fontSet().add(font);active=font;return true;
 }
 export async function restoreFont(){
  try{const raw=localStorage.getItem(KEY);if(!raw)return false;const bin=atob(raw);if(bin.length>1500000)return false;const bytes=Uint8Array.from(bin,c=>c.charCodeAt(0));return await activate(bytes.buffer)}catch{return false}
@@ -28,6 +29,6 @@ export async function usePersonalFont(file:File){
 }
 export function clearPersonalFont(){
  generation++;
- if(active)document.fonts.delete(active);active=undefined;
+ if(active)fontSet().delete(active);active=undefined;
  try{localStorage.removeItem(KEY)}catch{}
 }
