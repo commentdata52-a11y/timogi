@@ -1,1 +1,1 @@
-import {defineConfig} from 'vite';import tailwind from '@tailwindcss/vite';export default defineConfig({plugins:[tailwind()],server:{proxy:{'/api':'http://localhost:8000','/media':'http://localhost:8000','/ws':{target:'ws://localhost:8000',ws:true}}}})
+import {defineConfig} from 'vite';import tailwind from '@tailwindcss/vite';export default defineConfig({plugins:[tailwind()],build:{target:['chrome80','edge80','safari14','firefox78']},server:{proxy:{'/api':'http://localhost:8000','/media':'http://localhost:8000','/ws':{target:'ws://localhost:8000',ws:true}}}})

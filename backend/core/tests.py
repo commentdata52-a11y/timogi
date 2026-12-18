@@ -190,3 +190,14 @@ class AutoPublisherTests(TestCase):
    self.assertEqual(api.post(path+'publish/',payload,format='json').status_code,200);self.assertEqual(provider.call_count,2)
    pid2=str(uuid.uuid4());provider.return_value=('unknown',None);r=api.post(path+'publish/',{'id':pid2,'text':'other','confirm':True},format='json');self.assertEqual(r.data['status'],'unknown');self.assertIsNone(Post.objects.get(pk=pid2).message_id);self.assertFalse(Post.objects.get(pk=pid2).active)
    self.assertEqual(api.delete(path+'connection/').status_code,200);self.assertFalse(ChannelPublisherConnection.objects.filter(channel=c).exists());c.refresh_from_db();self.assertFalse(c.auto)
+
+@override_settings(SECURE_SSL_REDIRECT=False)
+class MultiAccountLaunchTests(TestCase):
+ def test_two_distinct_signed_accounts_and_reopen(self):
+  U=get_user_model();client=APIClient(secure=True)
+  def launch(uid,age=0):
+   d={'auth_date':str(int(time.time())-age),'user':json.dumps({'id':uid,'first_name':'کاربر تازه'})};key=hmac.new(b'WebAppData',b'multi-account-test',hashlib.sha256).digest();d['hash']=hmac.new(key,'\n'.join(f'{k}={v}' for k,v in sorted(d.items())).encode(),hashlib.sha256).hexdigest();return client.post('/api/login/',{'initData':urlencode(d)},format='json')
+  with patch.dict(os.environ,{'EITAA_TOKEN':'multi-account-test','EITAAYAR_PUBLISHER_ID':'77516432'}):
+   for uid in (901234,901235,901234):
+    client.credentials();r=launch(uid);self.assertEqual(r.status_code,200);self.assertFalse(r.data['publisher']);client.credentials(HTTP_AUTHORIZATION='Bearer '+r.data['token']);self.assertEqual(client.get('/api/me/').status_code,200);self.assertEqual(client.get('/api/channels/').status_code,200);self.assertEqual(client.get('/api/posts/').status_code,200);self.assertEqual(client.get('/api/packs/').status_code,200)
+   client.credentials();self.assertEqual(launch(901235,700).data['code'],'expired_init_data');self.assertEqual(U.objects.filter(username__in=['eitaa_901234','eitaa_901235']).count(),2)

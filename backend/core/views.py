@@ -57,7 +57,12 @@ def login(request):
   return Response({'detail':'اطلاعات ورود ایتا دریافت نشد. برنامک را از داخل ایتا دوباره باز کنید.','code':'missing_init_data'},status=400)
  try:
   u,start=validate_init(raw,token); username='eitaa_'+str(u['id']); name=str(u.get('first_name',''))[:150]
- except (ValueError,KeyError,TypeError):raise PermissionDenied('احراز هویت ایتا نامعتبر است')
+ except (ValueError,KeyError,TypeError) as exc:
+  # Only coarse reason codes are logged; never initData, token or account details.
+  expired=isinstance(exc,ValueError) and str(exc)=='expired init data'
+  reason='expired' if expired else 'invalid'
+  logging.getLogger(__name__).warning('Eitaa signed login rejected: %s',reason)
+  return Response({'detail':'نشست ورود منقضی شده است؛ برنامک را کامل ببندید و از لینک رسمی دوباره باز کنید. (AUTH-03)' if expired else 'اعتبارسنجی داده ورود ایتا موفق نبود. برنامک را از حساب خود در ایتا دوباره باز کنید. (AUTH-04)','code':'expired_init_data' if expired else 'invalid_init_data'},status=403)
  user,_=get_user_model().objects.get_or_create(username=username,defaults={'first_name':name});
  if not user.is_active:raise PermissionDenied()
  try:send_welcome(user,u,token)
