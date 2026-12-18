@@ -236,3 +236,18 @@ class ReleaseTests(TestCase):
     r.status_code=status
     r.json.return_value={'ok':True,'result':receipt}
     self.assertEqual(call_provider('sendMessage',{'date':101}),want)
+
+class ReadinessTests(TestCase):
+ def test_probe_reaches_database_over_tls_proxy(self):
+  response=self.client.get('/healthz',HTTP_X_FORWARDED_PROTO='https')
+  self.assertEqual(response.status_code,200)
+  self.assertEqual(response.content,b'ok')
+  self.assertIn('no-store',response['Cache-Control'])
+  self.assertEqual(self.client.post('/healthz',secure=True).status_code,405)
+
+ def test_probe_fails_closed_without_database(self):
+  from django.db import OperationalError
+  with patch('core.health.connection.cursor',side_effect=OperationalError('private details')):
+   response=self.client.get('/healthz',secure=True)
+  self.assertEqual(response.status_code,503)
+  self.assertEqual(response.content,b'unavailable')

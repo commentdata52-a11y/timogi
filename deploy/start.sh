@@ -13,6 +13,30 @@ fi
 daphne -b 127.0.0.1 -p 8000 asgi:application &
 backend_pid=$!
 trap 'kill "$backend_pid" 2>/dev/null || true; nginx -s quit 2>/dev/null || true' TERM INT EXIT
+# Keep the public port closed until the ASGI process and DB can serve traffic.
+python - <<'PYREADY'
+from http.client import HTTPConnection, HTTPException
+from os import environ
+from time import monotonic, sleep
+
+host = environ.get('RENDER_EXTERNAL_HOSTNAME') or environ.get('ALLOWED_HOSTS', 'localhost').split(',')[0].strip()
+deadline = monotonic() + 75
+while monotonic() < deadline:
+    conn = HTTPConnection('127.0.0.1', 8000, timeout=3)
+    try:
+        conn.request('GET', '/healthz', headers={'Host':host, 'X-Forwarded-Proto':'https'})
+        response = conn.getresponse()
+        if response.status == 200 and response.read(8) == b'ok':
+            print('TIMOJI_READY backend and database available')
+            break
+    except (OSError, HTTPException):
+        pass
+    finally:
+        conn.close()
+    sleep(.5)
+else:
+    raise SystemExit('TIMOJI_NOT_READY backend readiness timeout')
+PYREADY
 nginx -g 'daemon off;' &
 nginx_pid=$!
 # The service operator explicitly enables this bounded, idempotent future queue.
