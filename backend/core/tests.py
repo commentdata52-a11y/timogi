@@ -174,3 +174,19 @@ class GlobalTypefaceTests(TestCase):
    api.force_authenticate(owner);self.assertEqual(upload(raw[:-1]+b'y').status_code,400);self.assertFalse(GlobalTypeface.objects.exists())
    self.assertEqual(upload(raw).status_code,200);self.assertTrue(api.get('/api/typeface/manage/').data['active'])
    api.force_authenticate(user=None);r=api.get('/api/typeface.ttf');self.assertEqual(r.status_code,200);self.assertEqual(r.content,raw);self.assertEqual(r['Content-Type'],'font/ttf');self.assertEqual(api.get('/api/typeface.ttf',HTTP_IF_NONE_MATCH=r['ETag']).status_code,304)
+
+@override_settings(SECURE_SSL_REDIRECT=False)
+class AutoPublisherTests(TestCase):
+ def test_connection_and_idempotent_publish(self):
+  import uuid
+  from core.models import ChannelPublisherConnection,AutoPublication
+  u=get_user_model().objects.create_user('eitaa_111');other=get_user_model().objects.create_user('eitaa_222');c=Channel.objects.create(owner=u,handle='example_channel',title='Example',defaults=['👍','❤️']);api=APIClient(secure=True);path=f'/api/channels/{c.pk}/';secret='sample-token-123456';pid=str(uuid.uuid4())
+  api.force_authenticate(other);self.assertEqual(api.get(path+'connection/').status_code,404)
+  api.force_authenticate(u)
+  with patch.dict(os.environ,{'EITAA_MINIAPP_URL':'https://eitaa.com/timoji_app/timojireact'}),patch('core.auto_publisher.provider') as provider:
+   provider.return_value=('accepted',{'id':123});r=api.post(path+'connection/',{'token':secret,'confirm':True},format='json');self.assertEqual(r.status_code,200);self.assertNotIn(secret,str(r.data));self.assertNotIn(secret.encode(),bytes(ChannelPublisherConnection.objects.get(channel=c).encrypted_token))
+   provider.return_value=('accepted',{'message_id':44,'chat':{'username':'example_channel'}});payload={'id':pid,'text':'hello','confirm':True}
+   r=api.post(path+'publish/',payload,format='json');self.assertEqual(r.status_code,201);self.assertEqual(r.data['status'],'accepted');self.assertIn('startapp='+pid,provider.call_args.args[2]['text']);self.assertEqual(provider.call_args.args[2]['chat_id'],'example_channel');self.assertEqual(Post.objects.get(pk=pid).message_id,44);self.assertTrue(Post.objects.get(pk=pid).active)
+   self.assertEqual(api.post(path+'publish/',payload,format='json').status_code,200);self.assertEqual(provider.call_count,2)
+   pid2=str(uuid.uuid4());provider.return_value=('unknown',None);r=api.post(path+'publish/',{'id':pid2,'text':'other','confirm':True},format='json');self.assertEqual(r.data['status'],'unknown');self.assertIsNone(Post.objects.get(pk=pid2).message_id);self.assertFalse(Post.objects.get(pk=pid2).active)
+   self.assertEqual(api.delete(path+'connection/').status_code,200);self.assertFalse(ChannelPublisherConnection.objects.filter(channel=c).exists());c.refresh_from_db();self.assertFalse(c.auto)

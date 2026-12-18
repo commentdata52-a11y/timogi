@@ -44,7 +44,7 @@ def pdata(p,u):
  custom={x['id']:x for x in map(emoji_info,Emoji.objects.filter(pk__in=ids))}
  counts={r['emoji']:r['n'] for r in p.reactions.values('emoji').annotate(n=Count('id'))}
  mine=set(p.reactions.filter(user=u).values_list('emoji',flat=True)) if u.is_authenticated else set()
- return {'id':str(p.pk),'channel':'@'+p.channel.handle,'handle':p.channel.handle,'message_id':p.message_id,'text':p.text,'active':p.active and (not p.starts or p.starts<=timezone.now()) and (not p.ends or p.ends>timezone.now()),'max':p.channel.max_reactions,'anonymous':p.channel.anonymous,'link':link(p),'original':f'https://eitaa.com/{p.channel.handle}/{p.message_id}','reactions':[{'id':v,'count':counts.get(v,0),'selected':v in mine,**custom.get(v,{})} for v in allowed if not v.startswith('custom:') or v in custom]}
+ return {'id':str(p.pk),'channel':'@'+p.channel.handle,'handle':p.channel.handle,'message_id':p.message_id,'text':p.text,'active':p.message_id is not None and p.active and (not p.starts or p.starts<=timezone.now()) and (not p.ends or p.ends>timezone.now()),'max':p.channel.max_reactions,'anonymous':p.channel.anonymous,'link':link(p),'original':f'https://eitaa.com/{p.channel.handle}/{p.message_id}' if p.message_id is not None else '','reactions':[{'id':v,'count':counts.get(v,0),'selected':v in mine,**custom.get(v,{})} for v in allowed if not v.startswith('custom:') or v in custom]}
 def cdata(c):return {k:getattr(c,k) for k in ['id','handle','title','approved','auto','negative','anonymous','max_reactions','defaults']}
 @api_view(['POST'])
 @permission_classes([AllowAny])
@@ -87,7 +87,7 @@ def channel(request,pk):
  c.save();return Response(cdata(c))
 @api_view(['GET','POST'])
 def posts(request):
- if request.method=='GET':return Response([pdata(p,request.user) for p in Post.objects.filter(channel__owner=request.user).select_related('channel').order_by('-created')[:100]])
+ if request.method=='GET':return Response([pdata(p,request.user) for p in Post.objects.filter(channel__owner=request.user,message_id__isnull=False).select_related('channel').order_by('-created')[:100]])
  d=request.data; url=urlsplit(str(d.get('url',''))); m=re.fullmatch(r'/([a-zA-Z0-9_]{3,64})/([1-9][0-9]{0,17})/?',url.path)
  if url.scheme!='https' or url.netloc!='eitaa.com' or not m:bad('لینک عمومی پست مانند https://eitaa.com/channel/123 وارد کنید')
  # A public source link is not proof of channel ownership. Each user has a separate workspace.
@@ -109,7 +109,7 @@ def posts(request):
 def post(request,pk):
  p=public_post(pk)
  if request.method=='PATCH':
-  if p.channel.owner_id!=request.user.pk:raise PermissionDenied()
+  if p.channel.owner_id!=request.user.pk or p.message_id is None:raise PermissionDenied()
   if 'active' in request.data:
    if type(request.data['active']) is not bool:bad('مقدار نامعتبر')
    p.active=request.data['active'];p.save(update_fields=['active'])
@@ -120,7 +120,7 @@ def react(request,pk):
  if type(selected) is not bool or not isinstance(v,str):bad('ورودی نامعتبر')
  with transaction.atomic():
   p=find(Post.objects.select_for_update(),pk=pk); now=timezone.now()
-  if not p.active or (p.starts and p.starts>now) or (p.ends and p.ends<=now):bad('ثبت واکنش بسته است')
+  if p.message_id is None or not p.active or (p.starts and p.starts>now) or (p.ends and p.ends<=now):bad('ثبت واکنش بسته است')
   q=Reaction.objects.filter(post=p,user=request.user); current=q.filter(emoji=v)
   if not selected:current.delete()
   else:

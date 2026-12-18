@@ -12,7 +12,7 @@ class Pack(models.Model):
 class Emoji(models.Model):
  pack=models.ForeignKey(Pack,on_delete=models.CASCADE,related_name='emojis'); name=models.CharField(max_length=80); file=models.FileField(upload_to='emoji/%Y/%m/'); created=models.DateTimeField(auto_now_add=True)
 class Post(models.Model):
- id=models.UUIDField(primary_key=True,default=uuid.uuid4,editable=False); channel=models.ForeignKey(Channel,on_delete=models.CASCADE); message_id=models.PositiveBigIntegerField(); text=models.CharField(max_length=2000,blank=True); allowed=models.JSONField(default=list); active=models.BooleanField(default=True); created=models.DateTimeField(auto_now_add=True); starts=models.DateTimeField(null=True,blank=True); ends=models.DateTimeField(null=True,blank=True)
+ id=models.UUIDField(primary_key=True,default=uuid.uuid4,editable=False); channel=models.ForeignKey(Channel,on_delete=models.CASCADE); message_id=models.PositiveBigIntegerField(null=True,blank=True); text=models.CharField(max_length=2000,blank=True); allowed=models.JSONField(default=list); active=models.BooleanField(default=True); created=models.DateTimeField(auto_now_add=True); starts=models.DateTimeField(null=True,blank=True); ends=models.DateTimeField(null=True,blank=True)
  class Meta: constraints=[models.UniqueConstraint(fields=['channel','message_id'],name='unique_channel_message')]
 class Reaction(models.Model):
  post=models.ForeignKey(Post,on_delete=models.CASCADE,related_name='reactions'); user=models.ForeignKey(U,on_delete=models.CASCADE); emoji=models.CharField(max_length=64); created=models.DateTimeField(auto_now_add=True)
@@ -43,3 +43,13 @@ class GlobalTypeface(models.Model):
  data=models.BinaryField()
  digest=models.CharField(max_length=64)
  updated=models.DateTimeField(auto_now=True)
+
+class ChannelPublisherConnection(models.Model):
+ channel=models.OneToOneField(Channel,on_delete=models.CASCADE,related_name='publisher_connection')
+ encrypted_token=models.BinaryField()
+ updated=models.DateTimeField(auto_now=True)
+
+class AutoPublication(models.Model):
+ post=models.OneToOneField(Post,on_delete=models.CASCADE,primary_key=True,related_name='auto_publication')
+ status=models.CharField(max_length=16,default='pending')
+ created=models.DateTimeField(auto_now_add=True)
