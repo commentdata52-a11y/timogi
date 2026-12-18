@@ -25,6 +25,13 @@ def bad(msg): raise ValidationError(msg)
 def find(q,**kw):
  try:return q.get(**kw)
  except (q.model.DoesNotExist,ValueError):raise NotFound()
+def account_photo(user):
+ # Only accept a signed, first-party HTTPS URL. Never proxy or persist it.
+ url=user.get('photo_url')
+ if not isinstance(url,str) or len(url)>2048:return ''
+ if not re.fullmatch(r'https://(?:[a-zA-Z0-9-]+[.])*eitaa[.]com/[^\\\s]*',url):return ''
+ return url
+
 def owned_channel(u,pk):return find(Channel.objects.filter(owner=u),pk=pk)
 def public_post(pk):return find(Post.objects.all(),pk=pk)
 def emoji_info(e):return {'id':'custom:'+str(e.pk),'name':e.name,'url':e.file.url}
@@ -65,9 +72,14 @@ def login(request):
   return Response({'detail':'نشست ورود منقضی شده است؛ برنامک را کامل ببندید و از لینک رسمی دوباره باز کنید. (AUTH-03)' if expired else 'اعتبارسنجی داده ورود ایتا موفق نبود. برنامک را از حساب خود در ایتا دوباره باز کنید. (AUTH-04)','code':'expired_init_data' if expired else 'invalid_init_data'},status=403)
  user,_=get_user_model().objects.get_or_create(username=username,defaults={'first_name':name});
  if not user.is_active:raise PermissionDenied()
+ user.last_login=timezone.now()
+ user.first_name=name or user.first_name
+ user.save(update_fields=['last_login','first_name'])
+ appearance=Appearance.objects.filter(pk=1).first()
  try:send_welcome(user,u,token)
  except Exception:logging.getLogger(__name__).warning('Welcome delivery could not be recorded')
- return Response({'token':issue(user),'name':user.first_name,'start':start,'eitaa_id':eitaa_id(user),'publisher':can_publish(user)})
+ return Response({'avatar':account_photo(u),'notice':appearance.notice if appearance and appearance.visible else '',
+                  'theme':appearance.theme if appearance else 'peach','token':issue(user),'name':user.first_name,'start':start,'eitaa_id':eitaa_id(user),'publisher':can_publish(user)})
 @api_view(['GET'])
 def me(request):return Response({'name':request.user.first_name,'staff':request.user.is_staff,'eitaa_id':eitaa_id(request.user),'publisher':can_publish(request.user)})
 @api_view(['GET','POST'])

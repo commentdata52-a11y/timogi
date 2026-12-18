@@ -61,6 +61,8 @@ class Command(BaseCommand):
     if (local.hour,local.minute) not in SLOTS or local.second!=0 or local.microsecond!=0:raise ValueError()
     rows.append((when,text))
    if len({x[0] for x in rows})!=len(rows) or len({x[0].astimezone(IRAN).date() for x in rows})>7:raise ValueError()
+   normalized=[' '.join(text.split()) for _,text in rows]
+   if not all(normalized) or len(set(normalized))!=len(rows):raise ValueError()
    rows.sort()
   except (OSError,ValueError,KeyError,TypeError):
    self.stdout.write('EDITORIAL stopped: invalid queue');return
@@ -69,6 +71,9 @@ class Command(BaseCommand):
    now=timezone.now()
    if when<now+timedelta(minutes=5) or when>now+timedelta(days=30):skipped+=1;continue
    pid=uuid.uuid5(uuid.NAMESPACE_URL,'timoji-editorial/'+CHANNEL+'/'+str(int(when.timestamp())))
+   if ChannelPublication.objects.filter(owner=owner,text=text).exclude(pk=pid).exclude(status='rejected').exists():
+    self.stdout.write('EDITORIAL skipped: duplicate content')
+    skipped+=1;continue
    prior=ChannelPublication.objects.filter(owner=owner,scheduled_at=when).exclude(pk=pid).first()
    if prior:
     if prior.status in ('scheduled','accepted'):skipped+=1;continue

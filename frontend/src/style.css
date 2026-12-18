@@ -126,3 +126,15 @@ html{min-height:100%;-webkit-text-size-adjust:100%;text-size-adjust:100%}body{ov
 .quiet-motion *, .quiet-motion *::before,.quiet-motion *::after{animation-duration:.001ms!important;transition-duration:.001ms!important;animation-iteration-count:1!important;scroll-behavior:auto!important}
 @media(max-width:350px){.header-actions{gap:3px}.header-actions .icon-btn{width:33px;min-width:33px;height:36px;min-height:36px}.experience-strip{gap:6px;padding:9px}.experience-symbol{width:36px;height:36px}.experience-config,.experience-play{width:32px;height:32px}.experience-strip b{font-size:12px}.theme-grid{gap:4px}}
 @media(prefers-reduced-motion:reduce){.reaction-celebration{display:none}.sound-bars i{animation:none!important}}
+
+/* Home, playback and server-approved profile photo */
+.profile-avatar .account-photo{position:absolute;inset:0;width:100%;height:100%;border-radius:50%;object-fit:cover}
+.release-note{display:flex;align-items:center;gap:12px;padding:14px 18px;line-height:1.9;overflow-wrap:anywhere;white-space:pre-line;background:rgba(255,255,255,.62);border:1px solid rgba(255,255,255,.55);border-radius:20px;backdrop-filter:blur(16px);margin-bottom:12px}
+.release-note svg{flex:none}
+.dark .release-note{background:rgba(48,44,52,.84);border-color:#ffffff21}
+.meter{display:flex;align-items:center;gap:2px;height:24px}
+.meter i{width:2px;height:85%;border-radius:4px;background:currentColor;animation:musicPulse .72s ease-in-out infinite alternate}
+.meter i:nth-child(even){animation-duration:.46s;height:60%}
+@keyframes musicPulse{from{transform:scaleY(.21)}to{transform:scaleY(1)}}
+.quiet-motion .meter i{animation:none}
+@media(prefers-reduced-motion:reduce){.meter i{animation:none}}

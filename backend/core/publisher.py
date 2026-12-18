@@ -37,7 +37,15 @@ def call_provider(method,data=None,files=None):
    if 300<=response.status_code<400:return 'unknown'
    try:result=response.json()
    except ValueError:return 'unknown'
-   if isinstance(result,dict) and result.get('ok') is True:return 'accepted'
+   if isinstance(result,dict) and result.get('ok') is True and 200<=response.status_code<300:
+    if data and 'date' in data:
+     receipt=result.get('result')
+     if not isinstance(receipt,dict):return 'unknown'
+     chat=receipt.get('chat')
+     if isinstance(chat,dict) and chat.get('username') and str(chat['username']).lstrip('@').lower()!=CHANNEL:return 'unknown'
+     try:return 'scheduled' if abs(int(receipt['date'])-data['date'])<=60 else 'unknown'
+     except (KeyError,TypeError,ValueError):return 'unknown'
+    return 'accepted'
    if response.status_code>=500:return 'unknown'
    if isinstance(result,dict) and result.get('ok') is False:return 'rejected'
    return 'unknown'

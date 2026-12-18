@@ -201,3 +201,38 @@ class MultiAccountLaunchTests(TestCase):
    for uid in (901234,901235,901234):
     client.credentials();r=launch(uid);self.assertEqual(r.status_code,200);self.assertFalse(r.data['publisher']);client.credentials(HTTP_AUTHORIZATION='Bearer '+r.data['token']);self.assertEqual(client.get('/api/me/').status_code,200);self.assertEqual(client.get('/api/channels/').status_code,200);self.assertEqual(client.get('/api/posts/').status_code,200);self.assertEqual(client.get('/api/packs/').status_code,200)
    client.credentials();self.assertEqual(launch(901235,700).data['code'],'expired_init_data');self.assertEqual(U.objects.filter(username__in=['eitaa_901234','eitaa_901235']).count(),2)
+
+@override_settings(SECURE_SSL_REDIRECT=False)
+class ReleaseTests(TestCase):
+ def test_dashboard_and_signed_preferences(self):
+  from .models import Appearance
+  from .admin import dashboard_metrics
+  Appearance.objects.create(pk=1,theme='mint',notice='خبر تازه',visible=True)
+  d={'auth_date':str(int(time.time())),'user':json.dumps({'id':912,'photo_url':'https://cdn.eitaa.com/a.png'})}
+  key=hmac.new(b'WebAppData',b'local-test',hashlib.sha256).digest()
+  d['hash']=hmac.new(key,'\n'.join(f'{k}={v}' for k,v in sorted(d.items())).encode(),hashlib.sha256).hexdigest()
+  with patch.dict(os.environ,{'EITAA_TOKEN':'local-test'}):
+   for _ in range(2):
+    r=self.client.post('/api/login/',{'initData':urlencode(d)})
+    self.assertEqual((r.data['avatar'],r.data['notice'],r.data['theme']),('https://cdn.eitaa.com/a.png','خبر تازه','mint'))
+   self.assertEqual([x[1] for x in dashboard_metrics()][:2],[1,1])
+   d['user']='{"id":999}'
+   self.assertEqual(self.client.post('/api/login/',{'initData':urlencode(d)}).status_code,403)
+  self.client.force_login(get_user_model().objects.create_superuser('owner'))
+  self.assertContains(self.client.get('/admin/'),'وضعیت تیموجی')
+  self.client.force_login(get_user_model().objects.create_user('staff',is_staff=True))
+  self.assertNotContains(self.client.get('/admin/'),'وضعیت تیموجی')
+
+ def test_avatar_restrictions(self):
+  from .views import account_photo
+  for url in ['https://eitaa.com.evil.example/a','https://eitaa.com@evil.example/a','http://eitaa.com/a','data:image/png;base64,aa',123]:
+   self.assertEqual(account_photo({'photo_url':url}),'')
+
+ def test_provider_receipt(self):
+  from .publisher import call_provider
+  with patch.dict(os.environ,{'EITAAYAR_API_TOKEN':'fake'}),patch('core.publisher.requests.Session') as sess:
+   r=sess.return_value.__enter__.return_value.post.return_value
+   for status,receipt,want in [(200,{},'unknown'),(200,{'date':101,'chat':{'username':'other'}},'unknown'),(500,{'date':101},'unknown'),(200,{'date':101},'scheduled')]:
+    r.status_code=status
+    r.json.return_value={'ok':True,'result':receipt}
+    self.assertEqual(call_provider('sendMessage',{'date':101}),want)

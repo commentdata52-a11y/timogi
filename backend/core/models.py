@@ -53,3 +53,14 @@ class AutoPublication(models.Model):
  post=models.OneToOneField(Post,on_delete=models.CASCADE,primary_key=True,related_name='auto_publication')
  status=models.CharField(max_length=16,default='pending')
  created=models.DateTimeField(auto_now_add=True)
+
+class Appearance(models.Model):
+ theme=models.CharField('رنگ پیش‌فرض',max_length=16,choices=[
+  ('peach','هلویی'),('mint','فیروزه‌ای'),('ocean','آبی'),('lavender','بنفش')
+ ],default='peach')
+ notice=models.CharField('اطلاعیه و امکانات تازه',max_length=360,blank=True)
+ visible=models.BooleanField('نمایش اطلاعیه در خانه',default=False)
+ class Meta:
+  verbose_name='ظاهر و اطلاعیه'
+  verbose_name_plural='ظاهر و اطلاعیه‌ها'
+ def __str__(self):return 'تنظیمات تیموجی'
