@@ -37,3 +37,9 @@ class ChannelPublication(models.Model):
  scheduled_at=models.DateTimeField(null=True,blank=True)
  status=models.CharField(max_length=16,default='pending')
  created=models.DateTimeField(auto_now_add=True)
+
+class GlobalTypeface(models.Model):
+ key=models.CharField(max_length=32,primary_key=True)
+ data=models.BinaryField()
+ digest=models.CharField(max_length=64)
+ updated=models.DateTimeField(auto_now=True)

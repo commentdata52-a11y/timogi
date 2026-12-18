@@ -158,3 +158,19 @@ class HelloOnceTests(TestCase):
   with patch.dict(os.environ,{'TIMOJI_EDITORIAL_ENABLED':'1','EITAAYAR_PUBLISHER_ID':'123','EITAAYAR_API_TOKEN':'fake'}),patch('core.management.commands.send_hello_once.timezone.now',return_value=datetime.fromisoformat('2026-12-18T11:00:00+03:30')),patch('core.management.commands.send_hello_once.call_provider',return_value='accepted') as send:
    call_command('send_hello_once');call_command('send_hello_once')
    send.assert_called_once_with('sendMessage',{'chat_id':'timoji_miniapp','text':'سلام'})
+
+@override_settings(SECURE_SSL_REDIRECT=False)
+class GlobalTypefaceTests(TestCase):
+ def test_global_font_access_and_exact_upload(self):
+  from django.core.files.uploadedfile import SimpleUploadedFile
+  from core.models import GlobalTypeface
+  owner=get_user_model().objects.create_user('eitaa_123');other=get_user_model().objects.create_user('eitaa_456')
+  api=APIClient(secure=True)
+  raw=b'\x00\x01\x00\x00'+b'x'*32
+  def upload(content):return api.post('/api/typeface/manage/',{'font':SimpleUploadedFile('sample.ttf',content)},format='multipart')
+  self.assertEqual(api.get('/api/typeface.ttf').status_code,404)
+  with patch.dict(os.environ,{'EITAAYAR_PUBLISHER_ID':'123'}),patch('core.typeface.EXPECTED_SIZE',len(raw)),patch('core.typeface.EXPECTED_SHA',hashlib.sha256(raw).hexdigest()):
+   api.force_authenticate(other);self.assertEqual(upload(raw).status_code,403)
+   api.force_authenticate(owner);self.assertEqual(upload(raw[:-1]+b'y').status_code,400);self.assertFalse(GlobalTypeface.objects.exists())
+   self.assertEqual(upload(raw).status_code,200);self.assertTrue(api.get('/api/typeface/manage/').data['active'])
+   api.force_authenticate(user=None);r=api.get('/api/typeface.ttf');self.assertEqual(r.status_code,200);self.assertEqual(r.content,raw);self.assertEqual(r['Content-Type'],'font/ttf');self.assertEqual(api.get('/api/typeface.ttf',HTTP_IF_NONE_MATCH=r['ETag']).status_code,304)
