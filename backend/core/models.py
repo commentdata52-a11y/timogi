@@ -28,3 +28,12 @@ class WelcomeDelivery(models.Model):
  status=models.CharField(max_length=16,default='pending')
  attempted=models.DateTimeField(auto_now_add=True)
  sent_at=models.DateTimeField(null=True,blank=True)
+
+class ChannelPublication(models.Model):
+ id=models.UUIDField(primary_key=True,default=uuid.uuid4,editable=False)
+ owner=models.ForeignKey(U,on_delete=models.CASCADE)
+ text=models.TextField(blank=True)
+ has_image=models.BooleanField(default=False)
+ scheduled_at=models.DateTimeField(null=True,blank=True)
+ status=models.CharField(max_length=16,default='pending')
+ created=models.DateTimeField(auto_now_add=True)

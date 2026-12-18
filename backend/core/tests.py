@@ -92,3 +92,24 @@ class WelcomeTests(TestCase):
  def test_demo_removed(self):
   with patch.dict(os.environ,{'DEMO_MODE':'1'}):
    self.assertEqual(APIClient(secure=True).post('/api/demo/',{},format='json').status_code,404)
+
+@override_settings(SECURE_SSL_REDIRECT=False)
+class PublicationTests(TestCase):
+ def setUp(self):
+  from uuid import uuid4
+  self.pid=str(uuid4());self.user=get_user_model().objects.create_user('eitaa_123');self.other=get_user_model().objects.create_user('eitaa_456');self.api=APIClient(secure=True);self.api.force_authenticate(self.user)
+ def test_no_access_by_default_and_other_user(self):
+  with patch.dict(os.environ,{'EITAAYAR_PUBLISHER_ID':''}):self.assertEqual(self.api.get('/api/publisher/').status_code,403)
+  with patch.dict(os.environ,{'EITAAYAR_PUBLISHER_ID':'123','EITAAYAR_API_TOKEN':'fake'}),patch('core.publisher.call_provider') as call:
+   self.api.force_authenticate(self.other);self.assertEqual(self.api.post('/api/publisher/',{'id':self.pid,'text':'test','confirm':'yes'},format='json').status_code,403);call.assert_not_called()
+ def test_confirmation_fixed_destination_and_no_duplicate(self):
+  with patch.dict(os.environ,{'EITAAYAR_PUBLISHER_ID':'123','EITAAYAR_API_TOKEN':'fake'}),patch('core.publisher.call_provider',return_value='accepted') as call:
+   payload={'id':self.pid,'text':'sample','chat_id':'unrelated'}
+   self.assertEqual(self.api.post('/api/publisher/',payload,format='json').status_code,400)
+   payload['confirm']='yes'
+   for _ in range(2):self.assertIn(self.api.post('/api/publisher/',payload,format='json').status_code,[200,201])
+   call.assert_called_once_with('sendMessage',{'chat_id':'timoji_miniapp','text':'sample'})
+ def test_unknown_not_retried(self):
+  with patch.dict(os.environ,{'EITAAYAR_PUBLISHER_ID':'123','EITAAYAR_API_TOKEN':'fake'}),patch('core.publisher.call_provider',return_value='unknown') as call:
+   for _ in range(2):self.assertEqual(self.api.post('/api/publisher/',{'id':self.pid,'text':'sample','confirm':'yes'},format='json').data['status'],'unknown')
+   self.assertEqual(call.call_count,1)

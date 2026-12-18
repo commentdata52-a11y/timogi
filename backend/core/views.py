@@ -19,6 +19,7 @@ from .models import *
 from .auth import validate_init,issue
 from .links import reaction_link
 from .welcome import send_welcome
+from .publisher import can_publish,eitaa_id
 BASE=['❤️','👍','😂','🔥','👎','😢','😡','👏','😍','😮','🙏','💯','🎉','🤔','💔','😁']; NEG={'👎','😢','😡','💔'}
 def bad(msg): raise ValidationError(msg)
 def find(q,**kw):
@@ -61,9 +62,9 @@ def login(request):
  if not user.is_active:raise PermissionDenied()
  try:send_welcome(user,u,token)
  except Exception:logging.getLogger(__name__).warning('Welcome delivery could not be recorded')
- return Response({'token':issue(user),'name':user.first_name,'start':start})
+ return Response({'token':issue(user),'name':user.first_name,'start':start,'eitaa_id':eitaa_id(user),'publisher':can_publish(user)})
 @api_view(['GET'])
-def me(request):return Response({'name':request.user.first_name,'staff':request.user.is_staff})
+def me(request):return Response({'name':request.user.first_name,'staff':request.user.is_staff,'eitaa_id':eitaa_id(request.user),'publisher':can_publish(request.user)})
 @api_view(['GET','POST'])
 def channels(request):
  if request.method=='POST':
